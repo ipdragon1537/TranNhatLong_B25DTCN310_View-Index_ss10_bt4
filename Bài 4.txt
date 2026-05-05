@@ -1,0 +1,20 @@
+3. Giải thích hiện tượng LIKE '%keyword%' bị "vô hiệu hóa" Index
+Khi y tá tìm kiếm thuốc theo từ khóa gần đúng, ví dụ: WHERE Drug_Name LIKE '%Panadol%', hệ thống chắc chắn sẽ bị treo trở lại.
+Nguyên nhân: Index B-Tree hoạt động theo nguyên tắc sắp xếp từ trái qua phải (tương tự như từ điển giấy).
+•	Nếu tìm LIKE 'Panadol%' (tìm chữ bắt đầu bằng P), Index hoạt động vì nó biết phải lật đến trang chữ P.
+•	Nếu tìm LIKE '%Panadol%' (ký tự % ở đầu), MySQL không thể biết từ khóa này nằm ở đâu trong bảng chữ cái để tìm kiếm. Do đó, hệ thống buộc phải bỏ qua Index và thực hiện Full Table Scan (quét qua toàn bộ 2 triệu dòng) để dò từng chuỗi, dẫn đến treo máy.
+4. Đề xuất Giải pháp Khắc phục cho Tìm kiếm Từ khóa
+Để nhân viên kho vẫn tìm kiếm được gần đúng mà hệ thống chạy mượt mà, chúng ta có 2 giải pháp:
+Giải pháp: Sử dụng Full-Text Search
+Full-Text Search sử dụng cơ chế Inverted Index (chỉ mục đảo ngược), tách các chuỗi thành các từ có nghĩa và đánh chỉ mục riêng cho từng từ, cực kỳ tối ưu cho việc tìm kiếm từ khóa.
+Bước 1: Tạo Full-Text Index trên cột tên thuốc
+CREATE FULLTEXT INDEX idx_ft_drug_name ON Pharmacy_Inventory(Drug_Name);
+Bước 2: Thay đổi câu lệnh truy vấn trong code
+SELECT * FROM Pharmacy_Inventory 
+WHERE MATCH(Drug_Name) AGAINST('Panadol' IN NATURAL LANGUAGE MODE)
+AND Expiry_Date >= '2026-05-01';
+Giải pháp 2: Tối ưu lại cấu trúc LIKE (Thay đổi UX/UI)
+Nếu không muốn dùng Full-Text Search, bạn cần thay đổi cách thức nhập liệu của nhân viên hoặc quy định của hệ thống:
+•	Buộc câu lệnh phải có dạng LIKE 'keyword%' (chỉ để dấu % ở cuối).
+•	Ví dụ: Nhân viên gõ Pana, hệ thống truy vấn LIKE 'Pana%'. Lúc này Composite Index vẫn chạy tốt vì ký tự đầu tiên đã cố định, hệ thống vẫn tận dụng được cây chỉ mục B-Tree để tìm kiếm.
+
